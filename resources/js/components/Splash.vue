@@ -1,105 +1,127 @@
 <template>
-  <div class="text-sm" v-if="! meta.access_key">
-    <code>Missing Unsplash API Access Key</code>
-  </div>
+  <div class="text-sm">
+    <!-- Debug info -->
+    <div class="mb-2 p-2 bg-yellow-100 text-xs">
+      Debug: meta = {{ JSON.stringify(props.meta) }}
+    </div>
+    
+    <div v-if="! props.meta.access_key">
+      <code>Missing Unsplash API Access Key</code>
+    </div>
+    
+    <div v-else>
+      <input-field
+        :value="props.modelValue"
+        @open="openBrowser"
+        @remove="removeImage"
+      />
 
-  <div v-else>
-    <input-field
-      :value="value"
-      @open="openBrowser"
-      @remove="removeImage"
-    />
+      <stack
+        name="unsplash-browser"
+        @closed="closeBrowser"
+        v-if="showBrowser"
+      >
+        <div class="flex flex-col h-full bg-white">
 
-    <stack
-      name="unsplash-browser"
-      @closed="closeBrowser"
-      v-if="showBrowser"
-    >
-      <div class="flex flex-col h-full bg-white">
+          <div class="relative flex flex-col h-full">
+            <image-viewer
+              :image="selectedImage"
+              :thumb-sizes="thumbSizes"
+              @close="closeImage"
+              v-if="selectedImage"
+            />
 
-        <div class="relative flex flex-col h-full">
-          <image-viewer
-            :image="selectedImage"
-            :thumb-sizes="thumbSizes"
-            @close="closeImage"
-            v-if="selectedImage"
-          />
+            <div class="flex items-center justify-between w-full p-2 bg-white">
+              <data-list-search v-model="searchQuery" placeholder="Search Unsplash..." />
 
-          <div class="flex items-center justify-between w-full p-2 bg-white">
-            <data-list-search v-model="searchQuery" placeholder="Search Unsplash..." />
-
-            <div class="hidden md:flex ml-1">
-              <button
-                class="btn btn-sm"
-                @click="selectedThumbSize = selectedThumbSize === 'large' ? 'small' : 'large'"
-              >
-                <svg-icon
-                  class="h-4 w-4"
-                  :name="selectedThumbSize === 'large' ? 'shrink-all' : 'expand'"
-                />
-              </button>
-            </div>
-          </div>
-
-          <div
-            class="relative z-10 flex-1 w-full h-full"
-            :class="{ 'overflow-y-scroll': ! selectedImage }"
-            ref="imageContainer"
-          >
-            <div class="absolute inset-0 p-2">
-              <div class="asset-grid-listing" :class="thumbGrid">
-                <thumb
-                  v-for="image in filteredImages"
-                  :key="image.id"
-                  :image="image"
-                  :sizes="thumbSizes"
-                  @open="openImage(image)"
-                />
-              </div>
-
-              <div class="z-20 p-2 pb-4 text-center" v-if="canLoadMore">
+              <div class="hidden md:flex ml-1">
                 <button
-                  class="btn"
-                  @click="loadMore"
-                  :disabled="loading"
-                  v-text="loading ? 'Loading...' : 'Load More'"
-                  ref="loadMoreButton"
+                  class="btn btn-sm"
+                  @click="selectedThumbSize = selectedThumbSize === 'large' ? 'small' : 'large'"
+                >
+                  <svg-icon
+                    class="h-4 w-4"
+                    :name="selectedThumbSize === 'large' ? 'shrink-all' : 'expand'"
+                  />
+                </button>
+              </div>
+            </div>
+
+            <div
+              class="relative z-10 flex-1 w-full h-full"
+              :class="{ 'overflow-y-scroll': ! selectedImage }"
+              ref="imageContainer"
+            >
+              <div class="absolute inset-0 p-2">
+                <div class="asset-grid-listing" :class="thumbGrid">
+                  <thumb
+                    v-for="image in filteredImages"
+                    :key="image.id"
+                    :image="image"
+                    :sizes="thumbSizes"
+                    @open="openImage(image)"
+                  />
+                </div>
+
+                <div class="z-20 p-2 pb-4 text-center" v-if="canLoadMore">
+                  <button
+                    class="btn"
+                    @click="loadMore"
+                    :disabled="loading"
+                    v-text="loading ? 'Loading...' : 'Load More'"
+                    ref="loadMoreButton"
+                  />
+                </div>
+
+                <div
+                  class="pb-5 font-medium text-center text-red"
+                  v-text="`Unsplash Error: ${error.data} (${error.status})`"
+                  v-if="error"
                 />
               </div>
-
-              <div
-                class="pb-5 font-medium text-center text-red"
-                v-text="`Unsplash Error: ${error.data} (${error.status})`"
-                v-if="error"
-              />
             </div>
           </div>
+
+          <div class="flex items-center justify-end z-20 p-2 bg-gray-200 border-t">
+            <button class="btn" @click="closeBrowser">
+              Cancel
+            </button>
+
+            <button class="btn-primary ml-1" @click="select" :disabled="! selectedImage">
+              Select
+            </button>
+          </div>
+
         </div>
-
-        <div class="flex items-center justify-end z-20 p-2 bg-gray-200 border-t">
-          <button class="btn" @click="closeBrowser">
-            Cancel
-          </button>
-
-          <button class="btn-primary ml-1" @click="select" :disabled="! selectedImage">
-            Select
-          </button>
-        </div>
-
-      </div>
-    </stack>
+      </stack>
+    </div>
   </div>
 </template>
 
 <script setup>
-import { ref, reactive, computed, watch, onMounted, nextTick } from 'vue'
-import { useFieldtype } from '../composables/fieldtype'
+import { ref, computed, watch, onMounted, nextTick } from 'vue'
 import Thumb from './Thumb.vue'
 import InputField from './InputField.vue'
 import ImageViewer from './ImageViewer.vue'
 
-// Use Statamic's fieldtype composable
-const { meta, config, value } = useFieldtype()
+// Accept props directly from Statamic 6
+const props = defineProps({
+  meta: {
+    type: Object,
+    default: () => ({})
+  },
+  config: {
+    type: Object,
+    default: () => ({})
+  },
+  modelValue: {
+    type: [Object, null],
+    default: null
+  }
+})
+
+// Emits
+const emit = defineEmits(['update:modelValue'])
 
 // Reactive data
 const loading = ref(false)
@@ -113,9 +135,6 @@ const selectedImage = ref(null)
 const selectedThumbSize = ref('small')
 const imageContainer = ref(null)
 const loadMoreButton = ref(null)
-
-// Emits
-const emit = defineEmits(['input'])
 
 // Computed properties
 const filteredImages = computed(() => {
@@ -165,7 +184,7 @@ const search = async (loadMore = false) => {
   const url = searchQuery.value ? '/search/photos' : '/photos'
 
   const params = {
-    client_id: meta.value.access_key,
+    client_id: props.meta.access_key,
     query: searchQuery.value,
     page: searchPage.value,
     per_page: 30,
@@ -215,21 +234,21 @@ const closeImage = () => {
 }
 
 const select = () => {
-  emit('input', selectedImage.value)
+  emit('update:modelValue', selectedImage.value)
   pingUnsplash()
   closeBrowser()
 }
 
 const removeImage = () => {
   selectedImage.value = null
-  emit('input', null)
+  emit('update:modelValue', null)
 }
 
 const setDefaultThumbSize = () => {
-  if (config.value.thumb_size !== undefined) {
-    selectedThumbSize.value = config.value.thumb_size
-  } else if (meta.value.default_thumb_size !== undefined) {
-    selectedThumbSize.value = meta.value.default_thumb_size
+  if (props.config.thumb_size !== undefined) {
+    selectedThumbSize.value = props.config.thumb_size
+  } else if (props.meta.default_thumb_size !== undefined) {
+    selectedThumbSize.value = props.meta.default_thumb_size
   }
 }
 
@@ -253,7 +272,7 @@ const initInfiniteScroll = () => {
 const pingUnsplash = async () => {
   if (!selectedImage.value) return
 
-  const params = { client_id: meta.value.access_key }
+  const params = { client_id: props.meta.access_key }
   try {
     await window.Statamic.$axios.get(selectedImage.value.links.download_location, { params })
   } catch (error) {

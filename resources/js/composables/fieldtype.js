@@ -1,17 +1,50 @@
-import { computed } from 'vue'
+import { computed, getCurrentInstance } from 'vue'
 
 // Fieldtype composable for Vue 3 compatibility
 // This replaces the Vue 2 Fieldtype mixin
 export function useFieldtype() {
-  // Get the fieldtype instance from the global Statamic object
-  // This will be set up by the main splash.js file
-  const fieldtypeInstance = window.__STATAMIC_SPLASH_FIELDTYPE__ || {}
+  // In Statamic 6, meta data is passed as props to the component
+  // We need to access it from the component instance
   
-  // Return reactive computed properties
   return {
-    meta: computed(() => fieldtypeInstance.meta || {}),
-    config: computed(() => fieldtypeInstance.config || {}),
-    value: computed(() => fieldtypeInstance.value || null),
+    meta: computed(() => {
+      // Try to get meta from component props (Statamic 6 way)
+      const instance = getCurrentInstance()
+      if (instance && instance.props && instance.props.meta) {
+        return instance.props.meta
+      }
+      
+      // Fallback to global setup
+      if (window.__STATAMIC_SPLASH_FIELDTYPE__) {
+        return window.__STATAMIC_SPLASH_FIELDTYPE__.meta || {}
+      }
+      
+      return {}
+    }),
+    config: computed(() => {
+      const instance = getCurrentInstance()
+      if (instance && instance.props && instance.props.config) {
+        return instance.props.config
+      }
+      
+      if (window.__STATAMIC_SPLASH_FIELDTYPE__) {
+        return window.__STATAMIC_SPLASH_FIELDTYPE__.config || {}
+      }
+      
+      return {}
+    }),
+    value: computed(() => {
+      const instance = getCurrentInstance()
+      if (instance && instance.props && instance.props.modelValue !== undefined) {
+        return instance.props.modelValue
+      }
+      
+      if (window.__STATAMIC_SPLASH_FIELDTYPE__) {
+        return window.__STATAMIC_SPLASH_FIELDTYPE__.value || null
+      }
+      
+      return null
+    }),
   }
 }
 
